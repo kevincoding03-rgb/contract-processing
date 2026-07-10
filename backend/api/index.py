@@ -1,9 +1,12 @@
-from fastapi import FastAPI, UploadFile, File, Form, HTTPException
+import os
+from fastapi import FastAPI, UploadFile, File, Form, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import RedirectResponse
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 from mangum import Mangum
 from pydantic import BaseModel
 from typing import List, Optional
+from starlette.exceptions import HTTPException as StarletteHTTPException
 import httpx
 
 from services.file_parser import parse_file
@@ -19,11 +22,6 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-
-
-@app.get("/")
-async def root():
-    return RedirectResponse(url="/docs")
 
 
 @app.get("/api/health")
@@ -137,8 +135,9 @@ async def history(user_id: str, limit: int = 20):
     except (RuntimeError, ValueError) as e:
         return {"records": [], "message": "Supabase 未配置，历史记录功能不可用"}
     except Exception as e:
-        if "Supabase" in str(e) or supabase is None:
-            return {"records": [], "message": "Supabase 未配置，历史记录功能不可用"}
+        # 未配置或网络连接异常（SSL/超时等）时降级为空列表，不影响主功能
+        if supabase is None or _is_supabase_unavailable(e):
+            return {"records": [], "message": "Supabase 暂时不可用，历史记录功能不可用"}
         raise HTTPException(status_code=500, detail=f"查询历史记录失败: {str(e)}")
 
 
@@ -149,8 +148,8 @@ async def get_record(record_id: str):
     except (RuntimeError, ValueError):
         raise HTTPException(status_code=503, detail="Supabase 未配置，记录查询功能不可用")
     except Exception as e:
-        if "Supabase" in str(e):
-            raise HTTPException(status_code=503, detail="Supabase 未配置，记录查询功能不可用")
+        if _is_supabase_unavailable(e):
+            raise HTTPException(status_code=503, detail="Supabase 暂时不可用，记录查询功能不可用")
         raise HTTPException(status_code=500, detail=f"查询记录失败: {str(e)}")
     if not record:
         raise HTTPException(status_code=404, detail="记录不存在")
@@ -166,9 +165,51 @@ async def clear_history():
     except (RuntimeError, ValueError):
         return {"cleared": 0, "message": "Supabase 未配置，无需清理"}
     except Exception as e:
-        if "Supabase" in str(e):
-            return {"cleared": 0, "message": "Supabase 未配置，无需清理"}
+        if _is_supabase_unavailable(e):
+            return {"cleared": 0, "message": "Supabase 暂时不可用，跳过清理"}
         raise HTTPException(status_code=500, detail=f"清理失败: {str(e)}")
+
+
+# ===== 托管前端构建产物（单端口模式）=====
+# 前端 dist 由后端直接提供静态服务，前端用相对路径 /api/* 直连后端，
+# 无需 Node.js 运行时，也无需双端口。访问 http://localhost:8000 即可打开页面。
+# 所有 /api/* 路由在上面已定义，会优先于该 mount 匹配。
+
+
+def _is_supabase_unavailable(exc: Exception) -> bool:
+    """判断异常是否属于 Supabase 未配置或网络不可达（SSL/超时/连接错误）。
+    这类异常应降级处理，不影响主要的合同分析功能。"""
+    msg = str(exc).lower()
+    keywords = ("supabase", "ssl", "timeout", "timed out", "connection",
+                "eof", "unreachable", "refused", "reset", "broken pipe")
+    return any(k in msg for k in keywords)
+
+
+_frontend_dist = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.dirname(__file__))),
+    "frontend", "dist"
+)
+_index_html = os.path.join(_frontend_dist, "index.html") if os.path.isdir(_frontend_dist) else None
+
+if os.path.isdir(_frontend_dist):
+    app.mount("/", StaticFiles(directory=_frontend_dist, html=True), name="frontend")
+
+
+@app.exception_handler(StarletteHTTPException)
+async def spa_fallback(request: Request, exc: StarletteHTTPException):
+    """SPA 回退：前端使用 BrowserRouter，直接访问 /chat、/history 等客户端路由
+    时后端会 404。这里对非 /api/* 的 GET 404 返回 index.html，交由前端路由处理；
+    /assets/* 等静态资源 404 返回真 404，避免把 HTML 当 JS 执行导致语法错误。"""
+    if (
+        exc.status_code == 404
+        and request.method == "GET"
+        and not request.url.path.startswith("/api")
+        and not request.url.path.startswith("/assets")
+        and _index_html
+        and os.path.exists(_index_html)
+    ):
+        return FileResponse(_index_html)
+    return JSONResponse({"detail": exc.detail}, status_code=exc.status_code)
 
 
 handler = Mangum(app)

@@ -1,16 +1,21 @@
-"""启动时自动清空云端历史记录。"""
-import sys, os, httpx
+"""启动时自动清空云端历史记录。
 
-BASE_URL = "http://localhost:8000"
+注意：直接调用 supabase_client 而非 HTTP API，因为本脚本在后端 uvicorn
+启动之前执行，此时 http://localhost:8000 还不可用。
+"""
+import sys
+import os
+
+# 确保能 import 到 services 模块（脚本从 backend 目录运行）
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 try:
-    resp = httpx.delete(f"{BASE_URL}/api/clear-history", timeout=10)
-    if resp.status_code == 200:
-        data = resp.json()
-        cleared = data.get("cleared", 0)
-        print(f"  已清空 {cleared} 条历史记录")
+    from services.supabase_client import delete_all_records, supabase
+    if supabase is None:
+        print("  Supabase 未配置，跳过清空历史记录")
     else:
-        print(f"  清空失败: HTTP {resp.status_code}")
+        count = delete_all_records()
+        print(f"  已清空 {count} 条历史记录")
 except Exception as e:
-    print(f"  清空失败（后端未运行: {e}）")
+    print(f"  清空历史记录失败: {e}")
     print("  历史记录将在下次启动时重试清空")
