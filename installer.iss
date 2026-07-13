@@ -1,135 +1,140 @@
-; ============================================
-; 法律文书智能处理平台 - Inno Setup 安装包脚本
-; ============================================
+; ============================================================
+; 法律文书智能处理平台 - Inno Setup 安装包脚本 v1.2
+; ============================================================
 ; 使用方法：
 ;   1. 安装 Inno Setup 6: https://jrsoftware.org/isdl.php
-;   2. 用 Inno Setup Compiler 打开本文件
-;   3. 按 Ctrl+F9 编译，生成的安装包在 Output\ 目录
-;   或命令行: iscc.exe installer.iss
-;
-; 自定义图标（可选）：
-;   准备一个 app.ico 放到项目根目录，然后取消下方 SetupIconFile 注释
-;
-; 编译前请确保本脚本与 backend\、frontend\dist\ 等目录同级
-; ============================================
+;   2. 双击 build.bat 或在 Inno Setup Compiler 中打开本文件按 Ctrl+F9
+;   3. 生成的安装包在 Output\ 目录
+; ============================================================
+
+#define AppName "法律文书智能处理平台"
+#define AppNameEn "LegalDocAI"
+#define AppVersion "1.0.0"
+#define AppPublisher "LegalDocAI"
+#define AppExeName "start_app.vbs"
+#define AppIcon "frontend\public\vite.ico"
 
 [Setup]
-AppName=法律文书智能处理平台
-AppVersion=1.0.0
-AppPublisher=Legal Platform
-DefaultDirName={autopf}\法律文书智能处理平台
-DefaultGroupName=法律文书智能处理平台
-DisableProgramGroupPage=yes
-; 安装到 Program Files 需要管理员权限
-PrivilegesRequired=admin
+; 基本信息
+AppId={{A1B2C3D4-E5F6-7890-ABCD-EF1234567890}
+AppName={#AppName}
+AppVersion={#AppVersion}
+AppPublisher={#AppPublisher}
+AppPublisherURL=https://github.com/legaldoc-ai
+AppSupportURL=https://github.com/legaldoc-ai
+AppUpdatesURL=https://github.com/legaldoc-ai
 
-; 输出配置
+; 默认安装路径：用户文档目录（避免 Program Files 权限问题，Python venv 需要写入权限）
+DefaultDirName={userdocs}\{#AppNameEn}
+DefaultGroupName={#AppName}
+
+; 输出设置
 OutputDir=Output
-OutputBaseFilename=法律文书平台_Setup_1.0.0
-; 如有自定义图标请准备 app.ico 并取消下一行注释（必须是 .ico 格式，.svg 不行）
-; SetupIconFile=app.ico
+OutputBaseFilename=法律文书平台_Setup_{#AppVersion}
+SetupIconFile={#AppIcon}
 Compression=lzma2/ultra64
 SolidCompression=yes
 WizardStyle=modern
 
-; 64 位安装
-ArchitecturesInstallIn64BitMode=x64
-ArchitecturesAllowed=x64compatible
+; 权限（不用 admin，避免 venv 写入问题）
+PrivilegesRequired=lowest
 
-; 允许静默安装: setup.exe /VERYSILENT /NORESTART
-DisableDirPage=no
+; 卸载
+UninstallDisplayIcon={app}\{#AppIcon}
+
+; 许可协议（可选，没有则注释掉）
+; LicenseFile=LICENSE.txt
 
 [Languages]
-Name: "chinesesimp"; MessagesFile: "compiler:Languages\ChineseSimplified.isl"
+; 默认英文（兼容所有版本 Inno Setup）
+Name: "english"; MessagesFile: "compiler:Default.isl"
+; 简体中文（项目内置，跨机器可移植）
+Name: "chinesesimplified"; MessagesFile: "Languages\ChineseSimplified.isl"
+
+[Messages]
+; 英文安装界面自定义文本
+english.WelcomeLabel2=This will install {#AppName} v{#AppVersion} on your computer.%n%nPrerequisites:%n  - Python 3.8+ (must be in PATH)%n  - Ollama (with qwen2.5 and minicpm-v models pulled)%n%nThe installer will NOT install these for you.
 
 [Tasks]
-Name: "desktopicon"; Description: "在桌面创建快捷方式"; GroupDescription: "附加图标:"; Flags: checkedonce
-Name: "startupicon"; Description: "开机自动启动"; GroupDescription: "附加选项:"; Flags: unchecked
+Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
+Name: "autostart"; Description: "开机自动启动"; GroupDescription: "启动选项:"; Flags: unchecked
 
 [Files]
-; ===== 后端源码（排除 venv、__pycache__、.pyc、gitignore）=====
-Source: "backend\*"; DestDir: "{app}\backend"; \
-    Excludes: "venv,venv\*,venv\**\*,__pycache__,**\__pycache__,**\__pycache__\*,*.pyc,**\*.pyc,.gitignore"; \
-    Flags: recursesubdirs createallsubdirs ignoreversion
-
-; ===== 前端构建产物（只打包 dist，不要 node_modules 和源码）=====
-Source: "frontend\dist\*"; DestDir: "{app}\frontend\dist"; \
-    Flags: recursesubdirs createallsubdirs ignoreversion
-
-; ===== 启动器脚本 =====
+; 后端
+Source: "backend\*"; DestDir: "{app}\backend"; Excludes: "venv,__pycache__,.env,*.pyc,.deps_installed"; Flags: ignoreversion recursesubdirs createallsubdirs
+; 前端（包含 dist 构建产物）
+Source: "frontend\*"; DestDir: "{app}\frontend"; Excludes: "node_modules,__pycache__,.env"; Flags: ignoreversion recursesubdirs createallsubdirs
+; SQL
+Source: "supabase_init.sql"; DestDir: "{app}"; Flags: ignoreversion
+; 启动脚本
 Source: "run.bat"; DestDir: "{app}"; Flags: ignoreversion
 Source: "stop.bat"; DestDir: "{app}"; Flags: ignoreversion
 Source: "start_app.vbs"; DestDir: "{app}"; Flags: ignoreversion
 Source: "stop_app.vbs"; DestDir: "{app}"; Flags: ignoreversion
-
-; ===== 附带文档 =====
-Source: "README.md"; DestDir: "{app}"; Flags: ignoreversion
+; 测试文件
+Source: "test_contract.txt"; DestDir: "{app}"; Flags: ignoreversion
+; 语言文件（用于卸载时显示中文）
+Source: "Languages\ChineseSimplified.isl"; DestDir: "{app}\Languages"; Flags: ignoreversion
 
 [Icons]
-; 开始菜单 - 启动（如有 app.ico 可在 IconFilename 引用）
-Name: "{group}\法律文书平台"; Filename: "{app}\start_app.vbs"; Comment: "启动法律文书智能处理平台"
-; 开始菜单 - 停止
-Name: "{group}\停止服务"; Filename: "{app}\stop_app.vbs"; Comment: "停止后台服务"
-; 开始菜单 - 卸载
-Name: "{group}\卸载法律文书平台"; Filename: "{uninstallexe}"
-; 桌面快捷方式
-Name: "{commondesktop}\法律文书平台"; Filename: "{app}\start_app.vbs"; Tasks: desktopicon
-; 开机自启
-Name: "{commonstartup}\法律文书平台"; Filename: "{app}\start_app.vbs"; Tasks: startupicon
+Name: "{group}\{#AppName}"; Filename: "{app}\{#AppExeName}"; IconFilename: "{app}\{#AppIcon}"
+Name: "{group}\停止服务"; Filename: "{app}\stop_app.vbs"
+Name: "{group}\{cm:UninstallProgram,{#AppName}}"; Filename: "{uninstallexe}"
+Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExeName}"; IconFilename: "{app}\{#AppIcon}"; Tasks: desktopicon
 
 [Run]
-; 安装完成后可选立即启动（.vbs 必须用 shellexec 通过文件关联启动，否则 CreateProcess 会失败）
-Filename: "{app}\start_app.vbs"; Description: "立即启动法律文书平台"; Flags: nowait postinstall skipifsilent shellexec
+; 安装完成后启动程序（shellexec 用于 .vbs 文件）
+Filename: "{app}\{#AppExeName}"; Description: "立即启动 {#AppName}"; Flags: shellexec nowait postinstall skipifsilent
+
+[Registry]
+; 开机自启
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "{#AppNameEn}"; ValueData: """{app}\{#AppExeName}"""; Flags: uninsdeletevalue; Tasks: autostart
 
 [UninstallRun]
-; 卸载前先停止服务（用 cmd 执行 stop.bat 最可靠，避免 .vbs 在卸载上下文执行不稳）
-Filename: "cmd.exe"; Parameters: "/c ""{app}\stop.bat"""; Flags: runhidden
+; 卸载前先停止服务
+Filename: "{app}\stop.bat"; Flags: shellexec runminimized
 
 [UninstallDelete]
-; 卸载时清理整个安装目录（含运行时生成的 venv、日志、缓存）
+; 卸载后清理整个目录（包括 venv、.env、日志等运行时生成的文件）
 Type: filesandordirs; Name: "{app}"
 
 [Code]
-// 安装前环境检测：提示用户需要 Python 和 Ollama
 function InitializeSetup(): Boolean;
 var
   ResultCode: Integer;
-  HasPython: Boolean;
+  PythonFound: Boolean;
+  OllamaFound: Boolean;
+  Msg: String;
 begin
   Result := True;
+  PythonFound := False;
+  OllamaFound := False;
 
-  // 检测 Python（非强制，仅提示）
-  HasPython := Exec('cmd.exe', '/c py --version 2>nul || python --version 2>nul', '', SW_HIDE, ewWaitUntilTerminated, ResultCode) and (ResultCode = 0);
-
-  if not HasPython then
+  // 检测 Python
+  if Exec('py', '--version', '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
+    PythonFound := (ResultCode = 0);
+  if not PythonFound then
   begin
-    if MsgBox('未检测到 Python。法律文书平台需要 Python 3.8+ 才能运行。' #13#10 #13#10 +
-              '是否继续安装？（你可在安装后自行安装 Python）' #13#10 +
-              '下载地址: https://www.python.org/downloads/',
-              mbConfirmation, MB_YESNO) = IDNO then
-      Result := False;
+    if Exec('python', '--version', '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
+      PythonFound := (ResultCode = 0);
   end;
 
-  // 提示 Ollama（仅提示，不阻断）
-  if not Exec('cmd.exe', '/c where ollama 2>nul', '', SW_HIDE, ewWaitUntilTerminated, ResultCode) or (ResultCode <> 0) then
-  begin
-    MsgBox('提示：法律分析功能依赖 Ollama 本地大模型。' #13#10 +
-           '安装完成后请安装 Ollama 并拉取模型：' #13#10 +
-           '  ollama pull qwen2.5:3b' #13#10 +
-           '  ollama pull minicpm-v4.6:latest' #13#10 #13#10 +
-           '下载地址: https://ollama.com',
-           mbInformation, MB_OK);
-  end;
-end;
+  // 检测 Ollama
+  if Exec('ollama', '--version', '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
+    OllamaFound := (ResultCode = 0);
 
-// 卸载前停止服务
-function InitializeUninstall(): Boolean;
-var
-  ResultCode: Integer;
-begin
-  // 先尝试用 stop.bat 停止
-  Exec(ExpandConstant('{app}\stop.bat'), '', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
-  // 再杀一次 8000 端口（双保险）
-  Exec('cmd.exe', '/c for /f "tokens=5" %a in (''netstat -aon ^| findstr ":8000 " ^| findstr LISTENING'') do taskkill /f /pid %a', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
-  Result := True;
+  // 构建提示信息
+  Msg := '';
+  if not PythonFound then
+    Msg := Msg + '  [缺少] Python 3.8+ 未安装或未加入 PATH' #13#10;
+  if not OllamaFound then
+    Msg := Msg + '  [缺少] Ollama 未安装' #13#10;
+
+  if Msg <> '' then
+  begin
+    Msg := '检测到以下前置条件未满足：' #13#10#13#10 + Msg + #13#10 +
+           '程序仍可安装，但启动后部分功能不可用。' #13#10#13#10 +
+           '是否继续安装？';
+    Result := (MsgBox(Msg, mbConfirmation, MB_YESNO) = IDYES);
+  end;
 end;
