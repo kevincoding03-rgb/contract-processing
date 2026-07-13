@@ -60,9 +60,23 @@ if not exist "backend\venv\.deps_installed" (
 )
 call :log [3/8] 后端依赖就绪
 
-:: 4. 确保 .env 存在
+:: 4. 确保 .env 存在（直接生成默认配置，无需 .env.example）
 if not exist "backend\.env" (
-    copy "backend\.env.example" "backend\.env" >nul
+    call :log [初始化] 正在生成 backend\.env 默认配置...
+    (
+        echo # 环境变量配置 - 按需修改
+        echo.
+        echo # AI 模型配置（Ollama 默认地址）
+        echo LEGAL_MODEL_BASE_URL=http://localhost:11434/v1
+        echo LEGAL_MODEL_NAME=qwen2.5:3b
+        echo LEGAL_MODEL_API_KEY=ollama
+        echo # 视觉模型（用于图片 OCR，需单独拉取：ollama pull minicpm-v4.6:latest）
+        echo LEGAL_VISION_MODEL_NAME=minicpm-v4.6:latest
+        echo.
+        echo # Supabase 配置（留空则不启用历史记录功能）
+        echo SUPABASE_URL=
+        echo SUPABASE_KEY=
+    ) > "backend\.env"
     call :log [提示] 已生成 backend\.env，如需启用历史记录功能请编辑它配置 Supabase
 )
 call :log [4/8] 配置就绪

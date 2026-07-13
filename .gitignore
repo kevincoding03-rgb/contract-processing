@@ -4,8 +4,6 @@ __pycache__/
 *$py.class
 *.so
 *.egg-info/
-dist/
-build/
 *.egg
 
 # === 虚拟环境 ===
@@ -17,10 +15,9 @@ env/
 node_modules/
 
 # === 构建产物 ===
-dist/
 build/
-frontend/dist/
-frontend/build/
+
+# 注意：frontend/dist/ 保留（部署用，由 backend 托管）
 
 # === 环境变量 / 敏感信息 ===
 .env
@@ -45,5 +42,3 @@ Desktop.ini
 # === 其他 ===
 *.bak
 *.tmp
-*.zip
-legal-platform/
